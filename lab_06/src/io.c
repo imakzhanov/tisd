@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-// Возвращает длину русской или латинской буквы в байтах UTF-8 либо ноль.
+// Возвращает длину русской или латинской буквы в байтах UTF-8 либо ноль
 static size_t letter_size(const unsigned char *text)
 {
     unsigned char first = text[0];
@@ -15,7 +15,7 @@ static size_t letter_size(const unsigned char *text)
     return 0;
 }
 
-// Читает строку и дочитывает её остаток при превышении длины.
+// Читает строку и дочитывает её остаток при превышении длины
 static int read_line(char *line, int capacity)
 {
     if (!fgets(line, capacity, stdin))
@@ -42,7 +42,7 @@ static int read_line(char *line, int capacity)
     return 1;
 }
 
-// Читает один символ команды меню и проверяет формат ввода.
+// Читает один символ команды меню и проверяет формат ввода
 int read_choice(void)
 {
     char line[32], choice, extra;
@@ -54,7 +54,7 @@ int read_choice(void)
     return choice;
 }
 
-// Запрашивает непустой путь к входному файлу.
+// Запрашивает непустой путь к входному файлу
 int read_file_path(char path[PATH_CAPACITY])
 {
     printf("Путь к текстовому файлу UTF-8: ");
@@ -63,7 +63,7 @@ int read_file_path(char path[PATH_CAPACITY])
     return OK;
 }
 
-// Читает и проверяет слово или одну букву.
+// Читает и проверяет слово или одну букву
 int read_key(char word[WORD_CAPACITY], int single_letter)
 {
     if (single_letter)
@@ -85,7 +85,7 @@ int read_key(char word[WORD_CAPACITY], int single_letter)
     return OK;
 }
 
-// Читает следующее слово из текстового файла UTF-8.
+// Читает следующее слово из текстового файла UTF-8
 int file_read_word(FILE *file, char word[WORD_CAPACITY], int *has_word)
 {
     size_t used = 0;
@@ -125,7 +125,7 @@ int file_read_word(FILE *file, char word[WORD_CAPACITY], int *has_word)
     return OK;
 }
 
-// Строит дерево из файла и заменяет текущее только при успешной загрузке.
+// Строит дерево из файла и заменяет текущее только при успешной загрузке
 int load_tree(const char *path, node_t **root)
 {
     FILE *file = fopen(path, "rb");
@@ -158,7 +158,7 @@ int load_tree(const char *path, node_t **root)
     return OK;
 }
 
-// Последовательно читает файл и считает слова на заданную букву.
+// Последовательно читает файл и считает слова на заданную букву
 int file_count_prefix(FILE *file, const char *letter, size_t *count, size_t *comparisons)
 {
     char word[WORD_CAPACITY];
@@ -195,13 +195,13 @@ static void print_branch(const node_t *root, const char *letter, size_t length,
     print_branch(root->right, letter, length, depth + 1, "R");
 }
 
-// Печатает дерево в консоли и подсвечивает слова на заданную букву. рекурсивно вызывает print_branch
+// Печатает дерево в консоли и подсвечивает слова на заданную букву и рекурсивно вызывает print_branch
 void print_tree(const node_t *root, const char *letter)
 {
     print_branch(root, letter, letter ? strlen(letter) : 0, 0, "root");
 }
 
-// Рекурсивно записывает узел, его потомков и подсветку в DOT.
+// Рекурсивно записывает узел, его потомков и подсветку в DOT
 static int write_dot_branch(FILE *file, const node_t *node, size_t id, size_t *next_id,
                             const char *letter, size_t length)
 {
@@ -229,7 +229,7 @@ static int write_dot_branch(FILE *file, const node_t *node, size_t id, size_t *n
     return OK;
 }
 
-// Записывает узлы и связи дерева в файл формата DOT.
+// Записывает узлы и связи дерева в файл формата DOT
 int export_tree_dot(const node_t *root, const char *path, const char *letter)
 {
     if (!root)
@@ -251,7 +251,7 @@ int export_tree_dot(const node_t *root, const char *path, const char *letter)
     return rc;
 }
 
-// Выводит сообщение по коду ошибки в стандартный поток ошибок.
+// Выводит сообщение по коду ошибки в стандартный поток ошибок
 void print_error(int rc)
 {
     const char *messages[] = {

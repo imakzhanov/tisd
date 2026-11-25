@@ -10,7 +10,7 @@
 
 extern char **environ;
 
-// Запускает Graphviz для преобразования DOT в PNG и проверяет результат.
+// Запускает Graphviz для преобразования DOT в PNG и проверяет результат
 static int render_png(char *dot_path, char *png_path)
 {
     char *args[] = {"dot", "-Tpng", dot_path, "-o", png_path, NULL};
@@ -30,7 +30,7 @@ static int render_png(char *dot_path, char *png_path)
     return OK;
 }
 
-// Сохраняет дерево в PNG с помощью Graphviz.
+// Сохраняет дерево в PNG с помощью Graphviz
 int export_tree_png(const node_t *root, const char *letter)
 {
     char dot_path[] = "tree.dot";

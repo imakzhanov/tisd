@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-// Печатает меню команд.
+// Печатает меню команд
 static void print_menu(void)
 {
     printf("\n------------------------------------------\n");
@@ -18,7 +18,7 @@ static void print_menu(void)
     printf("0. Выход\n> ");
 }
 
-// Загружает дерево из указанного файла и выводит его размер и высоту.
+// Загружает дерево из указанного файла и выводит его размер и высоту
 static int load_words(node_t **root)
 {
     char path[PATH_CAPACITY];
@@ -33,7 +33,7 @@ static int load_words(node_t **root)
     return rc;
 }
 
-// Запоминает выбранную букву, считает совпадения и показывает их в дереве.
+// Запоминает выбранную букву, считает совпадения и показывает их в дереве
 static int find_by_letter(const node_t *root, char letter[WORD_CAPACITY])
 {
     if (!root)
@@ -51,7 +51,7 @@ static int find_by_letter(const node_t *root, char letter[WORD_CAPACITY])
     return rc;
 }
 
-// Добавляет, удаляет или ищет слово по команде меню.
+// Добавляет, удаляет или ищет слово по команде меню
 static int change_word(node_t **root, int choice)
 {
     if (!*root && choice != '4')
@@ -84,7 +84,7 @@ static int change_word(node_t **root, int choice)
     return rc;
 }
 
-// Печатает очередное слово обхода, разделяя слова пробелами.
+// Печатает очередное слово обхода, разделяя слова пробелами
 static void print_word(const char *word, void *context)
 {
     int *first = context;
@@ -94,7 +94,7 @@ static void print_word(const char *word, void *context)
     *first = 0;
 }
 
-// Печатает слова в префиксном, инфиксном и постфиксном порядке.
+// Печатает слова в префиксном, инфиксном и постфиксном порядке
 static int print_traversals(const node_t *root)
 {
     if (!root)

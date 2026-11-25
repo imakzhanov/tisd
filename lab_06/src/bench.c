@@ -19,7 +19,7 @@ typedef struct
     word_t *work;
 } dataset_t;
 
-// Сравнивает слова для сортировки массива функцией qsort.
+// Сравнивает слова для сортировки массива функцией qsort
 static int compare_words(const void *left, const void *right)
 {
     const word_t *a = left;
@@ -27,7 +27,7 @@ static int compare_words(const void *left, const void *right)
     return strcmp(a->text, b->text);
 }
 
-// Заполняет массив латинскими словами для замеров.
+// Заполняет массив латинскими словами для замеров
 static void make_words(word_t *words, size_t size)
 {
     const char alphabet[] = "abcdefghijklmnopqrstuvwxyz";
@@ -41,7 +41,7 @@ static void make_words(word_t *words, size_t size)
     }
 }
 
-// Перемешивает слова в воспроизводимом порядке.
+// Перемешивает слова в воспроизводимом порядке
 static void shuffle_words(word_t *words, size_t size)
 {
     uint32_t state = 42;
@@ -55,7 +55,7 @@ static void shuffle_words(word_t *words, size_t size)
     }
 }
 
-// Строит дерево, вставляя слова в порядке массива.
+// Строит дерево, вставляя слова в порядке массива
 static int build_tree(node_t **root, const word_t *words, size_t size)
 {
     for (size_t i = 0; i < size; ++i)
@@ -67,7 +67,7 @@ static int build_tree(node_t **root, const word_t *words, size_t size)
     return OK;
 }
 
-// Строит сбалансированное дерево, сначала вставляя середину каждого диапазона.
+// Строит сбалансированное дерево, сначала вставляя середину каждого диапазона
 static int build_balanced(node_t **root, const word_t *words, size_t size)
 {
     if (!size)
@@ -82,7 +82,7 @@ static int build_balanced(node_t **root, const word_t *words, size_t size)
     return rc;
 }
 
-// Вычисляет время от начала замера в микросекундах.
+// Вычисляет время от начала замера в микросекундах
 static int elapsed_us(clock_t start, double *time)
 {
     clock_t end = clock();
@@ -92,7 +92,7 @@ static int elapsed_us(clock_t start, double *time)
     return OK;
 }
 
-// Замеряет среднее время точного поиска и среднее число сравнений.
+// Замеряет среднее время точного поиска и среднее число сравнений
 static int measure_search(const node_t *root, const dataset_t *data,
                           double *time, double *mean_comparisons)
 {
@@ -122,7 +122,7 @@ static int measure_search(const node_t *root, const dataset_t *data,
     return OK;
 }
 
-// Печатает время в процентах от времени базового варианта.
+// Печатает время в процентах от времени базового варианта
 static void print_relative_time(double time, double baseline)
 {
     if (time > 0 && baseline > 0)
@@ -131,7 +131,7 @@ static void print_relative_time(double time, double baseline)
         printf(" %12s\n", "n/a");
 }
 
-// Сравнивает точный поиск в деревьях разной формы.
+// Сравнивает точный поиск в деревьях разной формы
 static int bench_search(const dataset_t *data)
 {
     const char *names[] = {"balanced", "shuffled", "chain"};
@@ -166,7 +166,7 @@ static int bench_search(const dataset_t *data)
     return OK;
 }
 
-// Записывает слова в файл по одному на строку.
+// Записывает слова в файл по одному на строку
 static int write_words(FILE *file, const dataset_t *data)
 {
     for (size_t i = 0; i < data->size; ++i)
@@ -178,7 +178,7 @@ static int write_words(FILE *file, const dataset_t *data)
     return OK;
 }
 
-// Замеряет поиск по букве в файле и проверяет число совпадений.
+// Замеряет поиск по букве в файле и проверяет число совпадений
 static int measure_file_prefix(FILE *file, const char *letter, size_t expected,
                                double *time, size_t *comparisons)
 {
@@ -202,7 +202,7 @@ static int measure_file_prefix(FILE *file, const char *letter, size_t expected,
     return rc;
 }
 
-// Сравнивает поиск слов на заданную букву в дереве и файле.
+// Сравнивает поиск слов на заданную букву в дереве и файле
 static int bench_prefix(const dataset_t *data)
 {
     FILE *file = tmpfile();
@@ -256,7 +256,7 @@ static int bench_prefix(const dataset_t *data)
     return rc;
 }
 
-// Копирует очередное слово обхода в выходной массив.
+// Копирует очередное слово обхода в выходной массив
 static void save_sorted_word(const char *word, void *context)
 {
     word_t **next = context;
@@ -264,7 +264,7 @@ static void save_sorted_word(const char *word, void *context)
     ++*next;
 }
 
-// Сравнивает сортировку через дерево с сортировкой массива функцией qsort.
+// Сравнивает сортировку через дерево с сортировкой массива функцией qsort
 static int bench_sort(const dataset_t *data)
 {
     word_t *work = data->work;
@@ -314,7 +314,7 @@ static int bench_sort(const dataset_t *data)
     return OK;
 }
 
-// Готовит набор заданного размера и запускает один замер.
+// Готовит набор заданного размера и запускает один замер
 static int bench_dataset(size_t size, int (*measure)(const dataset_t *))
 {
     word_t *words = calloc(3 * size, sizeof(*words));
@@ -339,7 +339,7 @@ static int bench_dataset(size_t size, int (*measure)(const dataset_t *))
     return rc;
 }
 
-// Выводит одну таблицу, отделяя группы разных размеров.
+// Выводит одну таблицу, отделяя группы разных размеров
 static int bench_table(int (*measure)(const dataset_t *), int width)
 {
     const size_t sizes[] = {100, 500, 1000, 2000};
@@ -356,7 +356,7 @@ static int bench_table(int (*measure)(const dataset_t *), int width)
     return OK;
 }
 
-// Запускает три таблицы бенчмарка.
+// Запускает три таблицы бенчмарка
 int main(void)
 {
     puts("Для файла указан объём на диске в байтах.");
