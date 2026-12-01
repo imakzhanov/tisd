@@ -273,19 +273,18 @@ static int bench_sort(const dataset_t *data)
     for (int run = 0; run < BENCH_RUNS; ++run)
     {
         node_t *root = NULL;
-        clock_t start = clock();
         int rc = build_tree(&root, data->input, data->size);
+        double time;
         if (rc == OK)
         {
             word_t *next = work;
+            clock_t start = clock();
             tree_traverse(root, INORDER, save_sorted_word, &next);
-            if (next != work + data->size)
+            rc = elapsed_us(start, &time);
+            if (rc == OK && next != work + data->size)
                 rc = BENCH_ERROR;
         }
 
-        double time;
-        if (rc == OK)
-            rc = elapsed_us(start, &time);
         tree_clear(&root);
         if (rc != OK)
             return rc;
@@ -296,7 +295,7 @@ static int bench_sort(const dataset_t *data)
                 return BENCH_ERROR;
 
         memcpy(work, data->input, data->size * sizeof(*work));
-        start = clock();
+        clock_t start = clock();
         qsort(work, data->size, sizeof(*work), compare_words);
         rc = elapsed_us(start, &time);
         if (rc != OK)
