@@ -1,0 +1,11 @@
+empty.txt
+11
+7
+20
+20
+1
+2
+words.txt
+4
+m
+99

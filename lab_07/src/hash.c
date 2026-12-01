@@ -1,0 +1,301 @@
+#include "hash.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static char deleted;
+
+typedef struct
+{
+    size_t index;
+    hash_entry_t *entry;
+    hash_link_t **link;
+    size_t comparisons;
+} position_t;
+
+static size_t hash_index(const hash_t *table, const char *word)
+{
+    const unsigned char *ch = (const unsigned char *)word;
+    uint64_t value = 0;
+    if (table->function == FNV1A)
+    {
+        value = UINT64_C(14695981039346656037);
+        while (*ch)
+            value = (value ^ *ch++) * UINT64_C(1099511628211);
+    }
+    else
+        while (*ch)
+            value = value * 131 + *ch++;
+    return (size_t)(value % table->capacity);
+}
+
+// Ищет ключ и запоминает место для вставки и число сравнений.
+static position_t locate(const hash_t *table, const char *word)
+{
+    position_t result = {.index = hash_index(table, word)};
+    if (table->method == CHAINS)
+    {
+        result.link = &table->data.buckets[result.index];
+        while (*result.link)
+        {
+            hash_link_t *node = *result.link;
+            ++result.comparisons;
+            if (strcmp(node->entry.word, word) == 0)
+            {
+                result.entry = &node->entry;
+                break;
+            }
+            result.link = &node->next;
+        }
+        return result;
+    }
+
+    size_t first_deleted = table->capacity;
+    for (size_t i = 0; i < table->capacity; ++i)
+    {
+        size_t index = (result.index + i) % table->capacity;
+        hash_entry_t *entry = &table->data.slots[index];
+        if (!entry->word)
+        {
+            result.index = first_deleted < table->capacity ? first_deleted : index;
+            return result;
+        }
+        if (entry->word == &deleted)
+        {
+            if (first_deleted == table->capacity)
+                first_deleted = index;
+            continue;
+        }
+        ++result.comparisons;
+        if (strcmp(entry->word, word) == 0)
+        {
+            result.index = index;
+            result.entry = entry;
+            return result;
+        }
+    }
+
+    result.index = first_deleted;
+    return result;
+}
+
+int hash_init(hash_t *table, size_t capacity, hash_method_t method, hash_function_t function)
+{
+    if (!capacity || capacity > MAX_CAPACITY)
+        return CAPACITY_ERROR;
+    size_t cell_bytes = method == CHAINS ? sizeof(hash_link_t *) : sizeof(hash_entry_t);
+    void *cells = calloc(capacity, cell_bytes);
+    if (!cells)
+        return MEMORY_ERROR;
+    *table = (hash_t){.capacity = capacity, .method = method, .function = function};
+    if (method == CHAINS)
+        table->data.buckets = cells;
+    else
+        table->data.slots = cells;
+    return OK;
+}
+
+static int occupied(const hash_entry_t *entry)
+{
+    return entry->word && entry->word != &deleted;
+}
+
+void hash_clear(hash_t *table)
+{
+    if (table->method == CHAINS)
+    {
+        for (size_t i = 0; i < table->capacity; ++i)
+        {
+            hash_link_t *node = table->data.buckets[i];
+            while (node)
+            {
+                hash_link_t *next = node->next;
+                free(node->entry.word);
+                free(node);
+                node = next;
+            }
+        }
+        free(table->data.buckets);
+    }
+    else
+    {
+        for (size_t i = 0; i < table->capacity; ++i)
+            if (occupied(&table->data.slots[i]))
+                free(table->data.slots[i].word);
+        free(table->data.slots);
+    }
+    *table = (hash_t){0};
+}
+
+static int insert_count(hash_t *table, const char *word, size_t count, size_t *comparisons)
+{
+    position_t pos = locate(table, word);
+    if (comparisons)
+        *comparisons += pos.comparisons;
+    if (pos.entry)
+    {
+        pos.entry->count += count;
+        return OK;
+    }
+    if (pos.index == table->capacity)
+        return TABLE_FULL;
+
+    size_t bytes = strlen(word) + 1;
+    char *copy = malloc(bytes);
+    if (!copy)
+        return MEMORY_ERROR;
+    memcpy(copy, word, bytes);
+    hash_entry_t entry = {.word = copy, .count = count, .insert_comparisons = pos.comparisons};
+
+    if (table->method == CHAINS)
+    {
+        hash_link_t *node = malloc(sizeof(*node));
+        if (!node)
+        {
+            free(copy);
+            return MEMORY_ERROR;
+        }
+        *node = (hash_link_t){.entry = entry};
+        *pos.link = node;
+    }
+    else
+        table->data.slots[pos.index] = entry;
+
+    ++table->size;
+    table->collisions += pos.comparisons;
+    return OK;
+}
+
+int hash_insert(hash_t *table, const char *word, size_t *comparisons)
+{
+    return insert_count(table, word, 1, comparisons);
+}
+
+size_t hash_find(const hash_t *table, const char *word, size_t *comparisons)
+{
+    position_t pos = locate(table, word);
+    if (comparisons)
+        *comparisons += pos.comparisons;
+    return pos.entry ? pos.entry->count : 0;
+}
+
+// Удаляет ключ из цепочки либо оставляет пометку для открытой адресации.
+size_t hash_remove(hash_t *table, const char *word, int all, size_t *comparisons)
+{
+    position_t pos = locate(table, word);
+    if (comparisons)
+        *comparisons += pos.comparisons;
+    if (!pos.entry)
+        return 0;
+    if (!all && pos.entry->count > 1)
+    {
+        --pos.entry->count;
+        return 1;
+    }
+
+    size_t removed = pos.entry->count;
+    free(pos.entry->word);
+    if (table->method == CHAINS)
+    {
+        hash_link_t *node = *pos.link;
+        *pos.link = node->next;
+        free(node);
+    }
+    else
+        *pos.entry = (hash_entry_t){.word = &deleted};
+
+    --table->size;
+    return removed;
+}
+
+// Переносит ключи в новую таблицу и сохраняет исходную при ошибке.
+int hash_rebuild(const hash_t *table, hash_t *next, size_t capacity, hash_function_t function)
+{
+    if (table->method == LINEAR && capacity < table->size)
+        return CAPACITY_ERROR;
+    int rc = hash_init(next, capacity, table->method, function);
+    if (rc != OK)
+        return rc;
+    for (size_t i = 0; i < table->capacity && rc == OK; ++i)
+    {
+        if (table->method == CHAINS)
+        {
+            for (const hash_link_t *node = table->data.buckets[i]; node && rc == OK; node = node->next)
+                rc = insert_count(next, node->entry.word, node->entry.count, NULL);
+        }
+        else
+        {
+            const hash_entry_t *entry = &table->data.slots[i];
+            if (occupied(entry))
+                rc = insert_count(next, entry->word, entry->count, NULL);
+        }
+    }
+    if (rc != OK)
+        hash_clear(next);
+    return rc;
+}
+
+size_t hash_memory(const hash_t *table)
+{
+    size_t bytes = sizeof(*table);
+    if (table->method == CHAINS)
+    {
+        bytes += table->capacity * sizeof(hash_link_t *);
+        for (size_t i = 0; i < table->capacity; ++i)
+            for (const hash_link_t *node = table->data.buckets[i]; node; node = node->next)
+                bytes += sizeof(*node) + strlen(node->entry.word) + 1;
+    }
+    else
+    {
+        bytes += table->capacity * sizeof(hash_entry_t);
+        for (size_t i = 0; i < table->capacity; ++i)
+            if (occupied(&table->data.slots[i]))
+                bytes += strlen(table->data.slots[i].word) + 1;
+    }
+    return bytes;
+}
+
+const char *hash_method_name(hash_method_t method)
+{
+    return method == CHAINS ? "Цепочки" : "Линейные пробы";
+}
+
+const char *hash_function_name(hash_function_t function)
+{
+    return function == POLYNOMIAL ? "Полиномиальная" : "FNV-1a";
+}
+
+void hash_print(const hash_t *table)
+{
+    printf("%s. Ячеек: %zu, ключей: %zu, хеш-функция: %s.\n",
+           hash_method_name(table->method), table->capacity, table->size,
+           hash_function_name(table->function));
+    for (size_t i = 0; i < table->capacity; ++i)
+    {
+        printf("%5zu |", i);
+        if (table->method == CHAINS)
+        {
+            const hash_link_t *node = table->data.buckets[i];
+            if (!node)
+                printf(" —");
+            for (; node; node = node->next)
+            {
+                printf(" %s (%zu)", node->entry.word, node->entry.count);
+                if (node->next)
+                    printf(" ->");
+            }
+        }
+        else
+        {
+            const hash_entry_t *entry = &table->data.slots[i];
+            if (occupied(entry))
+                printf(" %s (%zu), сравнений при вставке: %zu",
+                       entry->word, entry->count, entry->insert_comparisons);
+            else
+                printf("%s", entry->word == &deleted ? " удалено" : " —");
+        }
+        putchar('\n');
+    }
+}

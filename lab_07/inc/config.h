@@ -1,0 +1,10 @@
+#ifndef CONFIG_H
+#define CONFIG_H
+
+#define WORD_CAPACITY 128
+#define PATH_CAPACITY 1024
+#define DEFAULT_CAPACITY 17
+#define DEFAULT_LIMIT 4
+#define MAX_CAPACITY 1048573
+
+#endif

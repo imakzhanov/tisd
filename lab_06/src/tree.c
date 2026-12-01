@@ -146,27 +146,16 @@ tree_stats_t tree_stats(const node_t *root)
     };
 }
 
-// Освобождает все узлы и обнуляет корень
+// Освобождает рекурсивно все узлы и обнуляет корень
 void tree_clear(node_t **root)
 {
     node_t *node = *root;
-    while (node)
-    {
-        if (node->left)
-        {
-            // Правый поворот поднимает левого потомка, сохраняя оба поддерева
-            node_t *left = node->left;
-            node->left = left->right;
-            left->right = node;
-            node = left;
-        }
-        else
-        {
-            node_t *next = node->right;
-            free(node->word);
-            free(node);
-            node = next;
-        }
-    }
+    if (!node)
+        return;
+
+    tree_clear(&node->left);
+    tree_clear(&node->right);
+    free(node->word);
+    free(node);
     *root = NULL;
 }
