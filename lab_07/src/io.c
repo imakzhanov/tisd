@@ -150,13 +150,14 @@ int read_number(const char *prompt, size_t min, size_t max, size_t *number)
     return OK;
 }
 
+// Рекурсивно печатает ветвь дерева с отступами.
 static void print_branch(const node_t *node, int avl, size_t depth, const char *side)
 {
     if (!node)
         return;
 
     for (size_t i = 0; i < depth; ++i)
-        printf("  ");
+        printf("   ");
     printf("%s: %s (%zu)", side, node->word, node->count);
     if (avl)
         printf(" h=%d", node->height - 1);
@@ -166,6 +167,7 @@ static void print_branch(const node_t *node, int avl, size_t depth, const char *
     print_branch(node->right, avl, depth + 1, "R");
 }
 
+// Печатает дерево в консоли.
 void print_tree(const node_t *root, int avl)
 {
     if (root)
@@ -174,6 +176,7 @@ void print_tree(const node_t *root, int avl)
         puts("Дерево пусто.");
 }
 
+// Записывает узлы и рёбра поддерева в формате DOT.
 static int write_dot_branch(FILE *file, const node_t *node, size_t id, size_t *next_id, int avl)
 {
     if (fprintf(file, "    n%zu [label=\"%s (%zu)", id, node->word, node->count) < 0 ||
@@ -197,6 +200,7 @@ static int write_dot_branch(FILE *file, const node_t *node, size_t id, size_t *n
     return OK;
 }
 
+// Сохраняет описание дерева в DOT-файл.
 int export_tree_dot(const node_t *root, const char *path, int avl)
 {
     if (!root)
@@ -218,6 +222,7 @@ int export_tree_dot(const node_t *root, const char *path, int avl)
     return rc;
 }
 
+// Печатает сообщение по коду ошибки.
 void print_error(int rc)
 {
     const char *messages[] = {

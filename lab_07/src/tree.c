@@ -3,11 +3,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+// Возвращает сохранённую высоту узла или ноль для пустой ветви.
 static int height(const node_t *node)
 {
     return node ? node->height : 0;
 }
 
+// Пересчитывает высоту узла по высотам его детей.
 static void update_height(node_t *node)
 {
     int left = height(node->left);
@@ -15,6 +17,7 @@ static void update_height(node_t *node)
     node->height = 1 + (left > right ? left : right);
 }
 
+// Поворачивает поддерево вправо и возвращает его новый корень.
 static node_t *rotate_right(node_t *root)
 {
     node_t *left = root->left;
@@ -25,6 +28,7 @@ static node_t *rotate_right(node_t *root)
     return left;
 }
 
+// Поворачивает поддерево влево и возвращает его новый корень.
 static node_t *rotate_left(node_t *root)
 {
     node_t *right = root->right;
@@ -55,6 +59,7 @@ static node_t *rebalance(node_t *root)
     return root;
 }
 
+// Создаёт узел с копией слова и записывает его адрес в ссылку.
 static int new_node(node_t **link, const char *word)
 {
     node_t *node = malloc(sizeof(*node));
@@ -73,7 +78,7 @@ static int new_node(node_t **link, const char *word)
     return OK;
 }
 
-// Добавляет ключ или увеличивает счётчик его вхождений.
+// Либо производит обычную вставку в бинарное дерево поиска, либо рекурсивную с балансировкой для авл
 int tree_insert(node_t **root, const char *word, int avl)
 {
     if (!avl)
@@ -107,7 +112,7 @@ int tree_insert(node_t **root, const char *word, int avl)
     return rc;
 }
 
-// Ищет точное слово и считает сравнения ключей.
+// Ищет точное слово и считает количество сравнений 
 const node_t *tree_find(const node_t *root, const char *word, size_t *comparisons)
 {
     while (root)
@@ -122,7 +127,7 @@ const node_t *tree_find(const node_t *root, const char *word, size_t *comparison
     return NULL;
 }
 
-// Находит любой ключ с заданным началом, отбрасывая неподходящие ветви.
+// Находит любое слово с заданным началом
 const node_t *tree_find_prefix(const node_t *root, const char *letter, size_t length)
 {
     while (root)
@@ -135,6 +140,7 @@ const node_t *tree_find_prefix(const node_t *root, const char *letter, size_t le
     return NULL;
 }
 
+// Отсоединяет и возвращает узел с наименьшим словом.
 static node_t *detach_min(node_t **root, int avl)
 {
     if (!avl)
@@ -153,6 +159,7 @@ static node_t *detach_min(node_t **root, int avl)
     return minimum;
 }
 
+// удаляет найденный узел
 static size_t remove_node(node_t **root, int avl, int all)
 {
     node_t *node = *root;
@@ -180,7 +187,7 @@ static size_t remove_node(node_t **root, int avl, int all)
     return removed;
 }
 
-// Удаляет одно вхождение или весь ключ и обновляет баланс АВЛ.
+// Удаляет одно вхождение или все вхождения и обновляет баланс АВЛ.
 size_t tree_remove(node_t **root, const char *word, int avl, int all, size_t *comparisons)
 {
     while (*root)
@@ -205,37 +212,29 @@ size_t tree_remove(node_t **root, const char *word, int avl, int all, size_t *co
     return 0;
 }
 
+// Рекурсивно считает размер узлов и строк поддерева.
 static size_t branch_memory(const node_t *root)
 {
     return root ? sizeof(*root) + strlen(root->word) + 1 +
                   branch_memory(root->left) + branch_memory(root->right) : 0;
 }
 
+// Считает память дерева вместе с указателем на корень.
 size_t tree_memory(const node_t *root)
 {
     return sizeof(root) + branch_memory(root);
 }
 
-// Освобождает узлы и слова без рекурсивных вызовов.
+// Рекурсивно освобождает поддеревья, затем строку и сам узел.
 void tree_clear(node_t **root)
 {
     node_t *node = *root;
-    while (node)
-    {
-        if (node->left)
-        {
-            node_t *left = node->left;
-            node->left = left->right;
-            left->right = node;
-            node = left;
-        }
-        else
-        {
-            node_t *next = node->right;
-            free(node->word);
-            free(node);
-            node = next;
-        }
-    }
+    if (!node)
+        return;
+
+    tree_clear(&node->left);
+    tree_clear(&node->right);
+    free(node->word);
+    free(node);
     *root = NULL;
 }

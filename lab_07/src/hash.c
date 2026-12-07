@@ -1,6 +1,5 @@
 #include "hash.h"
 
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,23 +14,18 @@ typedef struct
     size_t comparisons;
 } position_t;
 
+// Вычисляет начальный индекс слова в таблице (функция либо сумма либо сзвешенная сумма байтов) 
 static size_t hash_index(const hash_t *table, const char *word)
 {
-    const unsigned char *ch = (const unsigned char *)word;
-    uint64_t value = 0;
-    if (table->function == FNV1A)
-    {
-        value = UINT64_C(14695981039346656037);
-        while (*ch)
-            value = (value ^ *ch++) * UINT64_C(1099511628211);
-    }
-    else
-        while (*ch)
-            value = value * 131 + *ch++;
-    return (size_t)(value % table->capacity);
+    const unsigned char *bytes = (const unsigned char *)word;
+    int weighted = table->function == WEIGHTED_SUM;
+    size_t sum = 0;
+    for (size_t i = 0; bytes[i]; ++i)
+        sum += bytes[i] * (weighted ? i + 1 : 1);
+    return sum % table->capacity;
 }
 
-// Ищет ключ и запоминает место для вставки и число сравнений.
+// Ищет слово и запоминает место для вставки и число сравнений.
 static position_t locate(const hash_t *table, const char *word)
 {
     position_t result = {.index = hash_index(table, word)};
@@ -81,6 +75,7 @@ static position_t locate(const hash_t *table, const char *word)
     return result;
 }
 
+// Выделяет память под корзины или ячейки таблицы.
 int hash_init(hash_t *table, size_t capacity, hash_method_t method, hash_function_t function)
 {
     if (!capacity || capacity > MAX_CAPACITY)
@@ -97,11 +92,13 @@ int hash_init(hash_t *table, size_t capacity, hash_method_t method, hash_functio
     return OK;
 }
 
+// Проверяет, хранится ли в ячейке слово.
 static int occupied(const hash_entry_t *entry)
 {
     return entry->word && entry->word != &deleted;
 }
 
+// Освобождает память слов и таблицы.
 void hash_clear(hash_t *table)
 {
     if (table->method == CHAINS)
@@ -129,6 +126,7 @@ void hash_clear(hash_t *table)
     *table = (hash_t){0};
 }
 
+// Добавляет слово с заданным числом вхождений или увеличивает счётчик.
 static int insert_count(hash_t *table, const char *word, size_t count, size_t *comparisons)
 {
     position_t pos = locate(table, word);
@@ -168,11 +166,13 @@ static int insert_count(hash_t *table, const char *word, size_t count, size_t *c
     return OK;
 }
 
+// Добавляет одно вхождение слова.
 int hash_insert(hash_t *table, const char *word, size_t *comparisons)
 {
     return insert_count(table, word, 1, comparisons);
 }
 
+// Возвращает число вхождений слова и учитывает сравнения.
 size_t hash_find(const hash_t *table, const char *word, size_t *comparisons)
 {
     position_t pos = locate(table, word);
@@ -181,7 +181,7 @@ size_t hash_find(const hash_t *table, const char *word, size_t *comparisons)
     return pos.entry ? pos.entry->count : 0;
 }
 
-// Удаляет ключ из цепочки либо оставляет пометку для открытой адресации.
+// Удаляет слово из цепочки либо оставляет пометку для открытой адресации.
 size_t hash_remove(hash_t *table, const char *word, int all, size_t *comparisons)
 {
     position_t pos = locate(table, word);
@@ -210,7 +210,7 @@ size_t hash_remove(hash_t *table, const char *word, int all, size_t *comparisons
     return removed;
 }
 
-// Переносит ключи в новую таблицу и сохраняет исходную при ошибке.
+// Переносит слова в новую таблицу и сохраняет исходную при ошибке.
 int hash_rebuild(const hash_t *table, hash_t *next, size_t capacity, hash_function_t function)
 {
     if (table->method == LINEAR && capacity < table->size)
@@ -237,6 +237,7 @@ int hash_rebuild(const hash_t *table, hash_t *next, size_t capacity, hash_functi
     return rc;
 }
 
+// Считает объём памяти таблицы в байтах.
 size_t hash_memory(const hash_t *table)
 {
     size_t bytes = sizeof(*table);
@@ -257,16 +258,19 @@ size_t hash_memory(const hash_t *table)
     return bytes;
 }
 
+// Возвращает название метода разрешения коллизий.
 const char *hash_method_name(hash_method_t method)
 {
     return method == CHAINS ? "Цепочки" : "Линейные пробы";
 }
 
+// Возвращает название хеш-функции.
 const char *hash_function_name(hash_function_t function)
 {
-    return function == POLYNOMIAL ? "Полиномиальная" : "FNV-1a";
+    return function == BYTE_SUM ? "Сумма байтов" : "Взвешенная сумма байтов";
 }
 
+// Печатает содержимое корзин или ячеек таблицы.
 void hash_print(const hash_t *table)
 {
     printf("%s. Ячеек: %zu, ключей: %zu, хеш-функция: %s.\n",

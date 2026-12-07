@@ -5,25 +5,28 @@
 
 #include <time.h>
 
+// Печатает команды меню.
 static void print_menu(void)
 {
     puts("\n1. Загрузить слова из файла");
     puts("2. Показать оба дерева");
     puts("3. Показать обе хеш-таблицы");
-    puts("4. Добавить слово");
-    puts("5. Удалить одно вхождение слова");
-    puts("6. Найти точное слово во всех структурах");
+    puts("\n4. Добавить слово");
+    puts("5. Найти точное слово во всех структурах");
+    puts("6. Удалить одно вхождение слова");
     puts("7. Удалить все слова на заданную букву");
-    puts("8. Настроить хеш-таблицы");
+    puts("\n8. Настроить хеш-таблицы");
     puts("9. Сохранить оба дерева в PNG");
     printf("0. Выход\n> ");
 }
 
+// Возвращает длительность интервала в микросекундах.
 static double elapsed_us(struct timespec start, struct timespec end)
 {
     return (end.tv_sec - start.tv_sec) * 1e6 + (end.tv_nsec - start.tv_nsec) / 1e3;
 }
 
+// Печатает результат, число сравнений и время поиска.
 static void print_search(const char *name, size_t count, size_t comparisons, double time)
 {
     printf("%s: %s, вхождений %zu, сравнений %zu, время %.3f мкс.\n",
@@ -63,6 +66,7 @@ static int find_word(catalog_t *catalog, const char *word)
     return OK;
 }
 
+// Читает слово или букву и выполняет выбранную команду.
 static int word_command(catalog_t *catalog, int choice)
 {
     char word[WORD_CAPACITY];
@@ -78,20 +82,21 @@ static int word_command(catalog_t *catalog, int choice)
         return rc;
     }
     if (choice == '5')
+        return find_word(catalog, word);
+    if (choice == '6')
     {
         if (!catalog_remove(catalog, word, 0))
             return NOT_FOUND;
         puts("Одно вхождение удалено из всех структур.");
         return OK;
     }
-    if (choice == '6')
-        return find_word(catalog, word);
 
     size_t removed = catalog_remove_prefix(catalog, word);
     printf("Удалено вхождений на «%s»: %zu. Оба дерева и обе таблицы обновлены.\n", word, removed);
     return OK;
 }
 
+// Читает новые параметры хеш-таблиц и применяет их.
 static int configure(catalog_t *catalog)
 {
     printf("Текущие размеры: цепочки %zu, пробы %zu. Порог сравнений: %zu.\n",
@@ -100,16 +105,17 @@ static int configure(catalog_t *catalog)
     size_t capacity, function, limit;
     int rc = read_number("Новый размер обеих таблиц", 1, MAX_CAPACITY, &capacity);
     if (rc == OK)
-        rc = read_number("Хеш-функция: 1 — полиномиальная, 2 — FNV-1a", 1, 2, &function);
+        rc = read_number("Хеш-функция: 1 — сумма байтов, 2 — взвешенная сумма байтов", 1, 2, &function);
     if (rc == OK)
         rc = read_number("Максимум сравнений до реструктуризации", 1, MAX_CAPACITY, &limit);
     if (rc == OK)
-        rc = catalog_configure(catalog, capacity, function == 1 ? POLYNOMIAL : FNV1A, limit);
+        rc = catalog_configure(catalog, capacity, function == 1 ? BYTE_SUM : WEIGHTED_SUM, limit);
     if (rc == OK)
         puts("Таблицы перестроены.");
     return rc;
 }
 
+// Экспортирует оба дерева и сообщает, какие файлы доступны.
 static int show_png(const catalog_t *catalog)
 {
     int bst = export_tree_png(catalog->bst, 0);
@@ -125,6 +131,7 @@ static int show_png(const catalog_t *catalog)
     return bst != OK ? bst : avl;
 }
 
+// Запускает меню и обрабатывает команды до выхода.
 int main(void)
 {
     catalog_t catalog;

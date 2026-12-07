@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+// Создаёт хеш-таблицы с цепочками и линейными пробами.
 static int init_tables(catalog_t *catalog, size_t chains, size_t linear,
                        hash_function_t chains_fn, hash_function_t linear_fn)
 {
@@ -14,12 +15,14 @@ static int init_tables(catalog_t *catalog, size_t chains, size_t linear,
     return rc;
 }
 
+// Создаёт пустой каталог с настройками по умолчанию.
 int catalog_init(catalog_t *catalog)
 {
     *catalog = (catalog_t){.limit = DEFAULT_LIMIT};
-    return init_tables(catalog, DEFAULT_CAPACITY, DEFAULT_CAPACITY, POLYNOMIAL, POLYNOMIAL);
+    return init_tables(catalog, DEFAULT_CAPACITY, DEFAULT_CAPACITY, BYTE_SUM, BYTE_SUM);
 }
 
+// Освобождает оба дерева и обе хеш-таблицы.
 void catalog_clear(catalog_t *catalog)
 {
     tree_clear(&catalog->bst);
@@ -29,11 +32,13 @@ void catalog_clear(catalog_t *catalog)
     *catalog = (catalog_t){0};
 }
 
+// Вычисляет новый размер таблицы с учётом предела.
 static size_t larger_capacity(size_t capacity)
 {
     return capacity < MAX_CAPACITY / 2 ? 2 * capacity + 1 : MAX_CAPACITY;
 }
 
+// Освобождает старую таблицу и переносит на её место новую.
 static void replace_table(hash_t *table, hash_t *next)
 {
     hash_clear(table);
@@ -49,7 +54,7 @@ void catalog_tune(hash_t *table, const char *word, size_t comparisons, size_t li
 
     size_t capacity = table->capacity;
     size_t larger = larger_capacity(capacity);
-    hash_function_t alternative = table->function == POLYNOMIAL ? FNV1A : POLYNOMIAL;
+    hash_function_t alternative = table->function == BYTE_SUM ? WEIGHTED_SUM : BYTE_SUM;
     const size_t capacities[] = {capacity, larger, larger};
     const hash_function_t functions[] = {alternative, table->function, alternative};
     size_t best_comparisons = comparisons;
@@ -80,6 +85,7 @@ void catalog_tune(hash_t *table, const char *word, size_t comparisons, size_t li
                limit, capacity, table->capacity, hash_function_name(table->function));
 }
 
+// Вставляет слово и при заполнении увеличивает таблицу.
 static int insert_linear(hash_t *table, const char *word, size_t *comparisons)
 {
     int rc = hash_insert(table, word, comparisons);
@@ -186,6 +192,7 @@ int catalog_load(catalog_t *catalog, const char *path)
     return rc;
 }
 
+// Удаляет одно или все вхождения слова из четырёх структур.
 size_t catalog_remove(catalog_t *catalog, const char *word, int all)
 {
     size_t removed = tree_remove(&catalog->bst, word, 0, all, NULL);
@@ -213,6 +220,7 @@ size_t catalog_remove_prefix(catalog_t *catalog, const char *letter)
     return removed;
 }
 
+// Перестраивает обе таблицы и сохраняет новый порог сравнений.
 int catalog_configure(catalog_t *catalog, size_t capacity, hash_function_t function, size_t limit)
 {
     hash_t next[2] = {0};

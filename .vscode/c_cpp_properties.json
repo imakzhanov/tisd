@@ -3,7 +3,7 @@
         {
             "name": "Linux",
             "includePath": [
-                "${workspaceFolder}/lab_06/inc"
+                "${workspaceFolder}/lab_07/inc"
             ],
             "cStandard": "c99"
         }

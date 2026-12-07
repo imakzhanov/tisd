@@ -33,8 +33,15 @@ typedef struct
     size_t comparisons;
 } result_t;
 
+typedef struct
+{
+    double search;
+    double deletion;
+} operation_times_t;
+
 static const char *names[] = {"BST", "AVL", "chains", "linear"};
 
+// Генерирует тестовые слова и перемешивает их в воспроизводимом порядке.
 static void make_keys(key_t *keys, size_t count)
 {
     const char alphabet[] = "abcdefghijklmnopqrstuvwxyz";
@@ -59,6 +66,7 @@ static void make_keys(key_t *keys, size_t count)
     }
 }
 
+// Освобождает память тестовой структуры.
 static void clear_index(index_t *index)
 {
     tree_clear(&index->root);
@@ -72,7 +80,7 @@ static int build_index(index_t *index, kind_t kind, const key_t *keys, size_t co
     *index = (index_t){.kind = kind};
     int rc = OK;
     if (kind >= HASH_CHAINS)
-        rc = hash_init(&index->hash, capacity, kind == HASH_CHAINS ? CHAINS : LINEAR, POLYNOMIAL);
+        rc = hash_init(&index->hash, capacity, kind == HASH_CHAINS ? CHAINS : LINEAR, BYTE_SUM);
     for (size_t i = 0; i < count && rc == OK; ++i)
     {
         if (kind < HASH_CHAINS)
@@ -85,6 +93,7 @@ static int build_index(index_t *index, kind_t kind, const key_t *keys, size_t co
     return rc;
 }
 
+// Проверяет наличие слова и учитывает число сравнений.
 static int contains(const index_t *index, const char *word, size_t *comparisons)
 {
     if (index->kind < HASH_CHAINS)
@@ -92,11 +101,22 @@ static int contains(const index_t *index, const char *word, size_t *comparisons)
     return hash_find(&index->hash, word, comparisons) != 0;
 }
 
+// Вычисляет длительность замера в микросекундах.
 static double elapsed(struct timespec start, struct timespec end)
 {
     return (end.tv_sec - start.tv_sec) * 1e6 + (end.tv_nsec - start.tv_nsec) / 1e3;
 }
 
+// Печатает время в процентах от времени базового варианта.
+static void print_relative_time(double time, double baseline)
+{
+    if (time > 0 && baseline > 0)
+        printf(" %9.2f%%", 100.0 * time / baseline);
+    else
+        printf(" %10s", "n/a");
+}
+
+// Замеряет серию поисков и проверяет число совпадений.
 static int measure_search(const index_t *index, const key_t *keys, size_t count, result_t *result)
 {
     size_t hits = 0;
@@ -115,6 +135,7 @@ static int measure_search(const index_t *index, const key_t *keys, size_t count,
     return hits == count / 2 * SEARCH_ROUNDS ? OK : BENCH_ERROR;
 }
 
+// Удаляет одно вхождение указанного слова из тестовой структуры.
 static size_t remove_exact(index_t *index, const char *word, size_t *comparisons)
 {
     if (index->kind < HASH_CHAINS)
@@ -122,7 +143,7 @@ static size_t remove_exact(index_t *index, const char *word, size_t *comparisons
     return hash_remove(&index->hash, word, 0, comparisons);
 }
 
-// Замеряет удаление одинакового набора ключей из заново построенных индексов.
+// Замеряет удаление одинакового набора слов из заново построенных структур.
 static int measure_delete(kind_t kind, const key_t *keys, size_t count, size_t capacity,
                           result_t *result)
 {
@@ -156,6 +177,7 @@ static int measure_delete(kind_t kind, const key_t *keys, size_t count, size_t c
     return OK;
 }
 
+// Удаляет из дерева все слова на букву a.
 static size_t remove_prefix(index_t *index)
 {
     size_t removed = 0;
@@ -165,7 +187,9 @@ static size_t remove_prefix(index_t *index)
     return removed;
 }
 
-static int bench_prefix(kind_t kind, const key_t *keys, size_t count, size_t expected)
+// Замеряет массовое удаление по букве и печатает результат.
+static int bench_prefix(kind_t kind, const key_t *keys, size_t count, size_t expected,
+                        double *avl_time)
 {
     double time = 0;
     for (size_t run = 0; run < DELETE_ROUNDS; ++run)
@@ -194,13 +218,28 @@ static int bench_prefix(kind_t kind, const key_t *keys, size_t count, size_t exp
             return BENCH_ERROR;
     }
 
-    printf("%6zu  %s: удалено %zu, среднее время всей операции %.3f мкс.\n",
-           count, names[kind], expected, time / DELETE_ROUNDS);
+    double average = time / DELETE_ROUNDS;
+    if (kind == AVL)
+        *avl_time = average;
+    printf("%6zu  %-6s %8zu %12.3f", count, names[kind], expected, average);
+    print_relative_time(average, *avl_time);
+    putchar('\n');
     return OK;
 }
 
+// Считает высоту дерева в рёбрах.
+static int tree_height(const node_t *root)
+{
+    if (!root)
+        return -1;
+    int left = tree_height(root->left);
+    int right = tree_height(root->right);
+    return 1 + (left > right ? left : right);
+}
+
+// Замеряет поиск и удаление в одной структуре и печатает результат.
 static int bench_index(kind_t kind, const key_t *keys, const key_t *queries, size_t count,
-                       size_t capacity)
+                       size_t capacity, operation_times_t *avl_times)
 {
     index_t index;
     int rc = build_index(&index, kind, keys, count, capacity);
@@ -208,6 +247,8 @@ static int bench_index(kind_t kind, const key_t *keys, const key_t *queries, siz
         return rc;
     size_t memory = kind < HASH_CHAINS ? tree_memory(index.root) : hash_memory(&index.hash);
     size_t collisions = index.hash.collisions;
+    int height = tree_height(index.root);
+    double load = index.hash.capacity ? 100.0 * index.hash.size / index.hash.capacity : 0.0;
 
     result_t search, deletion;
     rc = measure_search(&index, queries, 2 * count, &search);
@@ -219,15 +260,29 @@ static int bench_index(kind_t kind, const key_t *keys, const key_t *queries, siz
 
     double searches = 2.0 * count * SEARCH_ROUNDS;
     double deletions = (double)(count / 4) * DELETE_ROUNDS;
-    printf("%6zu  %-14s %6zu %10zu %10.3f %10.2f %10.3f %10.2f %10zu\n",
-           count, names[kind], capacity, collisions, search.time / searches,
-           search.comparisons / searches, deletion.time / deletions,
-           deletion.comparisons / deletions, memory);
+    operation_times_t times = {search.time / searches, deletion.time / deletions};
+    if (kind == AVL)
+        *avl_times = times;
+    printf("%6zu  %-14s", count, names[kind]);
+    if (kind < HASH_CHAINS)
+        printf(" %6d %6s", height, "-");
+    else
+        printf(" %6s %6zu", "-", capacity);
+    printf(" %10zu %10.3f", collisions, times.search);
+    print_relative_time(times.search, avl_times->search);
+    printf(" %10.2f %10.3f", search.comparisons / searches, times.deletion);
+    print_relative_time(times.deletion, avl_times->deletion);
+    printf(" %10.2f %10zu", deletion.comparisons / deletions, memory);
+    if (kind < HASH_CHAINS)
+        printf(" %10s\n", "-");
+    else
+        printf(" %9.2f%%\n", load);
     return OK;
 }
 
 // Измеряет стоимость перестройки и повторяет те же запросы после неё.
-static int bench_rebuild(const key_t *keys, const key_t *queries, size_t count, kind_t kind)
+static int bench_rebuild(const key_t *keys, const key_t *queries, size_t count, kind_t kind,
+                         double *chains_time)
 {
     size_t before_capacity = count + count / 4 + 1;
     size_t after_capacity = 4 * count + 1;
@@ -246,7 +301,7 @@ static int bench_rebuild(const key_t *keys, const key_t *queries, size_t count, 
             rc = TIME_ERROR;
         else
         {
-            rc = hash_rebuild(&before.hash, &after.hash, after_capacity, FNV1A);
+            rc = hash_rebuild(&before.hash, &after.hash, after_capacity, WEIGHTED_SUM);
             if (rc == OK && clock_gettime(CLOCK_MONOTONIC, &end) != 0)
                 rc = TIME_ERROR;
             if (rc == OK)
@@ -259,18 +314,26 @@ static int bench_rebuild(const key_t *keys, const key_t *queries, size_t count, 
     if (rc == OK)
     {
         double searches = 2.0 * count * SEARCH_ROUNDS;
+        if (kind == HASH_CHAINS)
+            *chains_time = rebuild_time;
         printf("%s: ячеек %zu -> %zu, коллизий %zu -> %zu, память %zu -> %zu Б, "
                "сравнений %.2f -> %.2f, поиск %.3f -> %.3f мкс, перенос %.3f мкс.\n",
                names[kind], before_capacity, after_capacity, before.hash.collisions,
                after.hash.collisions, hash_memory(&before.hash), hash_memory(&after.hash),
                old_result.comparisons / searches, new_result.comparisons / searches,
                old_result.time / searches, new_result.time / searches, rebuild_time);
+        printf("  Поиск после перестройки:");
+        print_relative_time(new_result.time, old_result.time);
+        printf("   Перенос:");
+        print_relative_time(rebuild_time, *chains_time);
+        putchar('\n');
     }
     clear_index(&before);
     clear_index(&after);
     return rc;
 }
 
+// Готовит данные и запускает выбранный эксперимент.
 static int bench_dataset(size_t count, int experiment)
 {
     key_t *data = malloc(3 * count * sizeof(*data));
@@ -290,35 +353,44 @@ static int bench_dataset(size_t count, int experiment)
     int rc = OK;
     if (experiment == 0)
     {
-        for (kind_t kind = BST; kind <= AVL && rc == OK; ++kind)
-            rc = bench_index(kind, data, queries, count, 0);
+        operation_times_t avl_times = {0};
+        rc = bench_index(AVL, data, queries, count, 0, &avl_times);
+        if (rc == OK)
+            rc = bench_index(BST, data, queries, count, 0, &avl_times);
         const size_t capacities[] = {count + count / 4 + 1, 2 * count + 1, 4 * count + 1};
         for (size_t i = 0; i < sizeof(capacities) / sizeof(capacities[0]) && rc == OK; ++i)
             for (kind_t kind = HASH_CHAINS; kind <= HASH_LINEAR && rc == OK; ++kind)
-                rc = bench_index(kind, data, queries, count, capacities[i]);
+                rc = bench_index(kind, data, queries, count, capacities[i], &avl_times);
     }
     else if (experiment == 1)
     {
-        for (kind_t kind = BST; kind <= AVL && rc == OK; ++kind)
-            rc = bench_prefix(kind, data, count, prefixes);
+        double avl_time = 0;
+        rc = bench_prefix(AVL, data, count, prefixes, &avl_time);
+        if (rc == OK)
+            rc = bench_prefix(BST, data, count, prefixes, &avl_time);
     }
     else
     {
+        double chains_time = 0;
         for (kind_t kind = HASH_CHAINS; kind <= HASH_LINEAR && rc == OK; ++kind)
-            rc = bench_rebuild(data, queries, count, kind);
+            rc = bench_rebuild(data, queries, count, kind, &chains_time);
     }
     free(data);
     return rc;
 }
 
+// Запускает все серии замеров.
 int main(void)
 {
     const size_t sizes[] = {128, 512, 2048};
     puts("Поиск: половина запросов успешна. Удаление: каждый четвёртый ключ в обратном порядке вставки.");
     puts("Время одной операции в мкс. Коллизии подсчитаны при построении таблицы.");
     puts("Время построения исключено. Память хранения без служебных расходов malloc.");
-    printf("%6s  %-14s %6s %10s %10s %10s %10s %10s %10s\n",
-           "n", "index", "slots", "collisions", "search, us", "comp.", "delete, us", "comp.", "bytes");
+    puts("Относительное время: АВЛ для того же n и операции = 100%. Меньше — быстрее.");
+    puts("Высота дерева в рёбрах. Заполнение таблицы — число различных слов на 100 корзин или ячеек.");
+    printf("%6s  %-14s %6s %6s %10s %10s %10s %10s %10s %10s %10s %10s %10s\n",
+           "n", "index", "height", "slots", "collisions", "search, us", "search, %", "comp.",
+           "delete, us", "delete, %", "comp.", "bytes", "load, %");
 
     int rc = OK;
     for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]) && rc == OK; ++i)
@@ -329,13 +401,15 @@ int main(void)
 
     if (rc == OK)
     {
-        puts("Массовое удаление по букве a");
+        puts("Массовое удаление по букве a (АВЛ для того же n = 100%)");
+        printf("%6s  %-6s %8s %12s %10s\n", "n", "tree", "removed", "time, us", "time, %");
         for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]) && rc == OK; ++i)
             rc = bench_dataset(sizes[i], 1);
     }
     if (rc == OK)
     {
-        puts("\nПерестройка таблиц на 2048 ключах: увеличение размера и переход на FNV-1a");
+        puts("\nПерестройка таблиц на 2048 ключах: увеличение размера и переход на взвешенную сумму байтов");
+        puts("Поиск до перестройки = 100% для каждой таблицы. Время переноса в цепочках = 100%.");
         rc = bench_dataset(2048, 2);
     }
     if (rc != OK)

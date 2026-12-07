@@ -7,7 +7,7 @@
 #include "errors.h"
 
 typedef enum { CHAINS, LINEAR } hash_method_t;
-typedef enum { POLYNOMIAL, FNV1A } hash_function_t;
+typedef enum { BYTE_SUM, WEIGHTED_SUM } hash_function_t;
 
 typedef struct
 {
