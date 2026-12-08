@@ -19,7 +19,7 @@ static int init_tables(catalog_t *catalog, size_t chains, size_t linear,
 int catalog_init(catalog_t *catalog)
 {
     *catalog = (catalog_t){.limit = DEFAULT_LIMIT};
-    return init_tables(catalog, DEFAULT_CAPACITY, DEFAULT_CAPACITY, BYTE_SUM, BYTE_SUM);
+    return init_tables(catalog, DEFAULT_CAPACITY, DEFAULT_CAPACITY, POLYNOMIAL, POLYNOMIAL);
 }
 
 // Освобождает оба дерева и обе хеш-таблицы.
@@ -46,15 +46,16 @@ static void replace_table(hash_t *table, hash_t *next)
     *next = (hash_t){0};
 }
 
-// Пробует другую хеш-функцию и больший размер при превышении порога.
-void catalog_tune(hash_t *table, const char *word, size_t comparisons, size_t limit, int verbose)
+// Подбирает размер и хеш-функцию по худшему успешному поиску.
+void catalog_tune(hash_t *table, size_t limit, int verbose)
 {
+    size_t comparisons = hash_max_search_comparisons(table);
     if (comparisons <= limit)
         return;
 
     size_t capacity = table->capacity;
     size_t larger = larger_capacity(capacity);
-    hash_function_t alternative = table->function == BYTE_SUM ? WEIGHTED_SUM : BYTE_SUM;
+    hash_function_t alternative = table->function == BYTE_SUM ? POLYNOMIAL : BYTE_SUM;
     const size_t capacities[] = {capacity, larger, larger};
     const hash_function_t functions[] = {alternative, table->function, alternative};
     size_t best_comparisons = comparisons;
@@ -66,8 +67,7 @@ void catalog_tune(hash_t *table, const char *word, size_t comparisons, size_t li
         if (hash_rebuild(table, &candidate, capacities[i], functions[i]) != OK)
             continue;
 
-        size_t current = 0;
-        hash_find(&candidate, word, &current);
+        size_t current = hash_max_search_comparisons(&candidate);
         if (current < best_comparisons)
         {
             best_comparisons = current;
@@ -79,16 +79,16 @@ void catalog_tune(hash_t *table, const char *word, size_t comparisons, size_t li
     if (best.capacity)
         replace_table(table, &best);
     if (verbose)
-        printf("Реструктуризация (%s): %zu -> %zu сравнений при поиске «%s», "
+        printf("Реструктуризация (%s): максимум сравнений при поиске %zu -> %zu, "
                "порог %zu, ячеек %zu -> %zu, функция %s.\n",
-               hash_method_name(table->method), comparisons, best_comparisons, word,
+               hash_method_name(table->method), comparisons, best_comparisons,
                limit, capacity, table->capacity, hash_function_name(table->function));
 }
 
 // Вставляет слово и при заполнении увеличивает таблицу.
-static int insert_linear(hash_t *table, const char *word, size_t *comparisons)
+static int insert_linear(hash_t *table, const char *word)
 {
-    int rc = hash_insert(table, word, comparisons);
+    int rc = hash_insert(table, word, NULL);
     if (rc != TABLE_FULL)
         return rc;
     size_t capacity = larger_capacity(table->capacity);
@@ -111,7 +111,7 @@ int catalog_insert(catalog_t *catalog, const char *word, int verbose)
     hash_t *chains = &catalog->tables[CHAINS];
     hash_t *linear = &catalog->tables[LINEAR];
     size_t size_before = linear->capacity;
-    size_t comparisons[2] = {0};
+    size_t words_before = linear->size;
 
     int rc = tree_insert(&catalog->bst, word, 0);
     if (rc != OK)
@@ -123,10 +123,10 @@ int catalog_insert(catalog_t *catalog, const char *word, int verbose)
         return rc;
     }
 
-    rc = hash_insert(chains, word, &comparisons[CHAINS]);
+    rc = hash_insert(chains, word, NULL);
     if (rc == OK)
     {
-        rc = insert_linear(linear, word, &comparisons[LINEAR]);
+        rc = insert_linear(linear, word);
         if (rc != OK)
             hash_remove(chains, word, 0, NULL);
     }
@@ -141,16 +141,9 @@ int catalog_insert(catalog_t *catalog, const char *word, int verbose)
         printf("Реструктуризация (линейные пробы): таблица заполнена, ячеек %zu -> %zu.\n",
                size_before, linear->capacity);
 
-    for (size_t i = 0; i < 2; ++i)
-        if (comparisons[i] > catalog->limit)
-        {
-            size_t current = 0;
-            hash_find(&catalog->tables[i], word, &current);
-            if (verbose)
-                printf("%s: при вставке «%s» выполнено %zu сравнений, порог %zu.\n",
-                       hash_method_name(catalog->tables[i].method), word, comparisons[i], catalog->limit);
-            catalog_tune(&catalog->tables[i], word, current, catalog->limit, verbose);
-        }
+    if (linear->size > words_before)
+        for (size_t i = 0; i < 2; ++i)
+            catalog_tune(&catalog->tables[i], catalog->limit, verbose);
     return OK;
 }
 

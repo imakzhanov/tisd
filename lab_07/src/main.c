@@ -61,7 +61,7 @@ static int find_word(catalog_t *catalog, const char *word)
         if (clock_gettime(CLOCK_MONOTONIC, &end) != 0)
             return TIME_ERROR;
         print_search(hash_method_name(table->method), count, comparisons, elapsed_us(start, end));
-        catalog_tune(table, word, comparisons, catalog->limit, 1);
+        catalog_tune(table, catalog->limit, 1);
     }
     return OK;
 }
@@ -105,11 +105,11 @@ static int configure(catalog_t *catalog)
     size_t capacity, function, limit;
     int rc = read_number("Новый размер обеих таблиц", 1, MAX_CAPACITY, &capacity);
     if (rc == OK)
-        rc = read_number("Хеш-функция: 1 — сумма байтов, 2 — взвешенная сумма байтов", 1, 2, &function);
+        rc = read_number("Хеш-функция: 1 — сумма байтов, 2 — полиномиальная", 1, 2, &function);
     if (rc == OK)
         rc = read_number("Максимум сравнений до реструктуризации", 1, MAX_CAPACITY, &limit);
     if (rc == OK)
-        rc = catalog_configure(catalog, capacity, function == 1 ? BYTE_SUM : WEIGHTED_SUM, limit);
+        rc = catalog_configure(catalog, capacity, function == 1 ? BYTE_SUM : POLYNOMIAL, limit);
     if (rc == OK)
         puts("Таблицы перестроены.");
     return rc;

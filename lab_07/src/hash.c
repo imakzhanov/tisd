@@ -1,5 +1,6 @@
 #include "hash.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,21 +9,24 @@ static char deleted;
 
 typedef struct
 {
-    size_t index;
-    hash_entry_t *entry;
-    hash_link_t **link;
-    size_t comparisons;
+    size_t index;         // Номер корзины или ячейки, capacity при отсутствии свободной ячейки.
+    hash_entry_t *entry;  // Адрес записи с найденным словом или NULL.
+    hash_link_t **link;   // Адрес указателя на начало корзины или поля next в цепочке.
+    size_t comparisons;   // Число сравнений слов при поиске.
 } position_t;
 
-// Вычисляет начальный индекс слова в таблице (функция либо сумма либо сзвешенная сумма байтов) 
+// Вычисляет начальный индекс слова по сумме байтов или полиному.
 static size_t hash_index(const hash_t *table, const char *word)
 {
     const unsigned char *bytes = (const unsigned char *)word;
-    int weighted = table->function == WEIGHTED_SUM;
-    size_t sum = 0;
-    for (size_t i = 0; bytes[i]; ++i)
-        sum += bytes[i] * (weighted ? i + 1 : 1);
-    return sum % table->capacity;
+    uint64_t h = 0;
+    if (table->function == POLYNOMIAL)
+        while (*bytes)
+            h = h * 31 + *bytes++;
+    else
+        while (*bytes)
+            h += *bytes++;
+    return (size_t)(h % table->capacity);
 }
 
 // Ищет слово и запоминает место для вставки и число сравнений.
@@ -181,6 +185,27 @@ size_t hash_find(const hash_t *table, const char *word, size_t *comparisons)
     return pos.entry ? pos.entry->count : 0;
 }
 
+// Возвращает максимум сравнений при успешном поиске слова.
+size_t hash_max_search_comparisons(const hash_t *table)
+{
+    size_t maximum = 0;
+    for (size_t i = 0; i < table->capacity; ++i)
+    {
+        size_t comparisons = 0;
+        if (table->method == CHAINS)
+        {
+            for (const hash_link_t *node = table->data.buckets[i]; node; node = node->next)
+                ++comparisons;
+        }
+        else if (occupied(&table->data.slots[i]))
+            comparisons = locate(table, table->data.slots[i].word).comparisons;
+
+        if (comparisons > maximum)
+            maximum = comparisons;
+    }
+    return maximum;
+}
+
 // Удаляет слово из цепочки либо оставляет пометку для открытой адресации.
 size_t hash_remove(hash_t *table, const char *word, int all, size_t *comparisons)
 {
@@ -267,7 +292,7 @@ const char *hash_method_name(hash_method_t method)
 // Возвращает название хеш-функции.
 const char *hash_function_name(hash_function_t function)
 {
-    return function == BYTE_SUM ? "Сумма байтов" : "Взвешенная сумма байтов";
+    return function == BYTE_SUM ? "Сумма байтов" : "Полиномиальная";
 }
 
 // Печатает содержимое корзин или ячеек таблицы.
