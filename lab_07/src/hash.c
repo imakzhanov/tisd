@@ -53,7 +53,7 @@ static position_t locate(const hash_t *table, const char *word)
     size_t first_deleted = table->capacity;
     for (size_t i = 0; i < table->capacity; ++i)
     {
-        size_t index = (result.index + i) % table->capacity;
+        size_t index = (result.index + 2 * i) % table->capacity;
         hash_entry_t *entry = &table->data.slots[index];
         if (!entry->word)
         {
@@ -82,7 +82,8 @@ static position_t locate(const hash_t *table, const char *word)
 // Выделяет память под корзины или ячейки таблицы.
 int hash_init(hash_t *table, size_t capacity, hash_method_t method, hash_function_t function)
 {
-    if (!capacity || capacity > MAX_CAPACITY)
+    // При шаге 2 размер массива должен быть нечётным.
+    if (!capacity || capacity > MAX_CAPACITY || (method == LINEAR && capacity % 2 == 0))
         return CAPACITY_ERROR;
     size_t cell_bytes = method == CHAINS ? sizeof(hash_link_t *) : sizeof(hash_entry_t);
     void *cells = calloc(capacity, cell_bytes);
@@ -320,8 +321,9 @@ void hash_print(const hash_t *table)
         {
             const hash_entry_t *entry = &table->data.slots[i];
             if (occupied(entry))
-                printf(" %s (%zu), сравнений при вставке: %zu",
-                       entry->word, entry->count, entry->insert_comparisons);
+                printf(" %s (%zu), начальный индекс: %zu; сравнений: %zu",
+                       entry->word, entry->count, hash_index(table, entry->word),
+                       entry->insert_comparisons);
             else
                 printf("%s", entry->word == &deleted ? " удалено" : " —");
         }

@@ -216,6 +216,10 @@ size_t catalog_remove_prefix(catalog_t *catalog, const char *letter)
 // Перестраивает обе таблицы и сохраняет новый порог сравнений.
 int catalog_configure(catalog_t *catalog, size_t capacity, hash_function_t function, size_t limit)
 {
+    if (!capacity || capacity > MAX_CAPACITY)
+        return CAPACITY_ERROR;
+    capacity |= 1U;
+
     hash_t next[2] = {0};
     int rc = hash_rebuild(&catalog->tables[CHAINS], &next[CHAINS], capacity, function);
     if (rc == OK)

@@ -221,8 +221,8 @@ static int bench_prefix(kind_t kind, const key_t *keys, size_t count, size_t exp
     double average = time / DELETE_ROUNDS;
     if (kind == AVL)
         *avl_time = average;
-    printf("%6zu  %-6s %8zu %12.3f", count, names[kind], expected, average);
-    print_relative(average, *avl_time, 10);
+    printf("%5zu  %-5s %7zu %8.3f", count, names[kind], expected, average);
+    print_relative(average, *avl_time, 8);
     putchar('\n');
     return OK;
 }
@@ -263,17 +263,17 @@ static int bench_index(kind_t kind, const key_t *keys, const key_t *queries, siz
     index_metrics_t metrics = {search.time / searches, deletion.time / deletions, memory};
     if (kind == AVL)
         *avl_metrics = metrics;
-    printf("%6zu | %-6s |", count, names[kind]);
+    printf("%5zu | %-6s |", count, names[kind]);
     if (kind < HASH_CHAINS)
-        printf(" %6d %6s %10s", height, "-", "-");
+        printf(" %3d %5s %7s", height, "-", "-");
     else
-        printf(" %6s %6zu %9.2f%%", "-", capacity, load);
-    printf(" %10zu | %7.3f", collisions, metrics.search);
+        printf(" %3s %5zu %6.2f%%", "-", capacity, load);
+    printf(" %6zu | %6.3f", collisions, metrics.search);
     print_relative(metrics.search, avl_metrics->search, 8);
-    printf(" %7.2f | %7.3f", search.comparisons / searches, metrics.deletion);
+    printf(" %5.2f | %6.3f", search.comparisons / searches, metrics.deletion);
     print_relative(metrics.deletion, avl_metrics->deletion, 8);
-    printf(" %7.2f | %10zu", deletion.comparisons / deletions, memory);
-    print_relative((double)memory, (double)avl_metrics->memory, 10);
+    printf(" %5.2f | %7zu", deletion.comparisons / deletions, memory);
+    print_relative((double)memory, (double)avl_metrics->memory, 7);
     putchar('\n');
     return OK;
 }
@@ -282,7 +282,7 @@ static int bench_index(kind_t kind, const key_t *keys, const key_t *queries, siz
 static int bench_rebuild(const key_t *keys, const key_t *queries, size_t count, kind_t kind,
                          double *chains_time)
 {
-    size_t before_capacity = count + count / 4 + 1;
+    size_t before_capacity = (count + count / 4 + 1) | 1U;
     size_t after_capacity = 4 * count + 1;
     index_t before, after = {.kind = kind};
     int rc = build_index(&before, kind, keys, count, before_capacity);
@@ -314,12 +314,12 @@ static int bench_rebuild(const key_t *keys, const key_t *queries, size_t count, 
         double searches = 2.0 * count * SEARCH_ROUNDS;
         if (kind == HASH_CHAINS)
             *chains_time = rebuild_time;
-        printf("%6zu | %-6s | %5zu->%-5zu %6zu->%-6zu %7zu->%-7zu | %5.3f->%-5.3f",
+        printf("%5zu|%-6s|%5zu->%-5zu %4zu->%-4zu %6zu->%-7zu|%5.3f->%-5.3f",
                count, names[kind], before_capacity, after_capacity, before.hash.collisions,
                after.hash.collisions, hash_memory(&before.hash), hash_memory(&after.hash),
                old_result.time / searches, new_result.time / searches);
         print_relative(new_result.time, old_result.time, 8);
-        printf(" %5.2f->%-5.2f | %9.3f", old_result.comparisons / searches,
+        printf(" %5.2f->%-5.2f|%8.3f", old_result.comparisons / searches,
                new_result.comparisons / searches, rebuild_time);
         print_relative(rebuild_time, *chains_time, 8);
         putchar('\n');
@@ -353,7 +353,7 @@ static int bench_dataset(size_t count, int experiment, uint32_t seed)
         rc = bench_index(AVL, data, queries, count, 0, &avl_metrics);
         if (rc == OK)
             rc = bench_index(BST, data, queries, count, 0, &avl_metrics);
-        const size_t capacities[] = {count + count / 4 + 1, 2 * count + 1, 4 * count + 1};
+        const size_t capacities[] = {(count + count / 4 + 1) | 1U, 2 * count + 1, 4 * count + 1};
         for (size_t i = 0; i < sizeof(capacities) / sizeof(capacities[0]) && rc == OK; ++i)
             for (kind_t kind = HASH_CHAINS; kind <= HASH_LINEAR && rc == OK; ++kind)
                 rc = bench_index(kind, data, queries, count, capacities[i], &avl_metrics);
@@ -390,9 +390,9 @@ int main(void)
     const size_t sizes[] = {100, 1000, 10000};
     puts("1. Поиск и удаление одного слова (АВЛ = 100% при том же n)");
     puts("Время в мкс, высота в рёбрах. Половина поисков успешна. Хеш-функция полиномиальная (основание 31).");
-    printf("%6s | %-6s | %6s %6s %10s %10s | %7s %8s %7s | %7s %8s %7s | %10s %10s\n",
-           "n", "index", "height", "slots", "load, %", "collisions", "search", "%",
-           "cmp", "delete", "%", "cmp", "bytes", "memory, %");
+    printf("%5s | %-6s | %3s %5s %7s %6s | %6s %8s %5s | %6s %8s %5s | %7s %7s\n",
+           "n", "index", "h", "slots", "load, %", "coll.", "search", "%",
+           "cmp", "delete", "%", "cmp", "bytes", "mem, %");
 
     int rc = OK;
     for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]) && rc == OK; ++i)
@@ -404,7 +404,7 @@ int main(void)
     if (rc == OK)
     {
         puts("2. Удаление всех слов на a из дерева (время на весь набор, АВЛ = 100%)");
-        printf("%6s  %-6s %8s %12s %10s\n", "n", "tree", "removed", "time, us", "time, %");
+        printf("%5s  %-5s %7s %8s %8s\n", "n", "tree", "removed", "time, us", "time, %");
         for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]) && rc == OK; ++i)
             rc = bench_dataset(sizes[i], 1, seed);
     }
@@ -412,13 +412,12 @@ int main(void)
     {
         puts("\n3. Поиск до и после перестройки, время переноса");
         puts("Время в мкс. 100% — поиск до перестройки и перенос в цепочках.");
-        printf("%6s | %-6s | %12s %14s %16s | %12s %8s %12s | %9s %8s\n",
-               "n", "index", "slots", "collisions", "bytes", "search", "%", "cmp", "rebuild", "%");
+        printf("%5s|%-6s|%12s %10s %15s|%12s %8s %12s|%8s %8s\n",
+               "n", "index", "slots", "coll.", "bytes", "search", "%", "cmp", "rebuild", "%");
         for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]) && rc == OK; ++i)
         {
             if (i > 0)
-                puts("-------+--------+----------------------------------------------+"
-                     "------------------------------------+-------------------");
+                putchar('\n');
             rc = bench_dataset(sizes[i], 2, seed);
         }
     }

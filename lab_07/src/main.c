@@ -107,11 +107,16 @@ static int configure(catalog_t *catalog)
     if (rc == OK)
         rc = read_number("Хеш-функция: 1 — сумма байтов, 2 — полиномиальная", 1, 2, &function);
     if (rc == OK)
-        rc = read_number("Максимум сравнений до реструктуризации", 1, MAX_CAPACITY, &limit);
+        rc = read_number("Максимум сравнений до реструктуризации", 1, MAX_COMPARISON_LIMIT, &limit);
     if (rc == OK)
         rc = catalog_configure(catalog, capacity, function == 1 ? BYTE_SUM : POLYNOMIAL, limit);
     if (rc == OK)
+    {
+        size_t actual = catalog->tables[LINEAR].capacity;
+        if (actual != capacity)
+            printf("Для шага 2 выбран нечётный размер: %zu.\n", actual);
         puts("Таблицы перестроены.");
+    }
     return rc;
 }
 
